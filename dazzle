@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>达播利润预测模型</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root {
+  --blue:    #1a6fc4;
+  --blue-dk: #2E4A7A;
+  --green:   #2E8B57;
+  --amber:   #B8622A;
+  --purple:  #7C5CBF;
+  --gold:    #F59E0B;
+  --bg:      #F0F4FA;
+  --surface: #FFFFFF;
+  --border:  #E2E8F0;
+  --border-light: #F1F5F9;
+  --text:    #1E293B;
+  --text-2:  #64748B;
+  --text-3:  #94A3B8;
+  --radius:  10px;
+  --shadow:  0 2px 16px rgba(30,41,59,.08);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg)}
+body{font-family:'Noto Sans SC',system-ui,sans-serif;font-size:13px;color:var(--text);padding:16px 16px 32px}
+
+/* ── Top bar ── */
+.topbar{
+  background:linear-gradient(135deg,var(--blue-dk) 0%,var(--blue) 100%);
+  border-radius:var(--radius) var(--radius) 0 0;
+  padding:13px 18px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  position:sticky;top:0;z-index:20;
+}
+.topbar-title{color:#fff;font-size:15px;font-weight:600;letter-spacing:.02em;display:flex;align-items:center;gap:8px}
+.topbar-title svg{opacity:.8}
+.topbar-actions{display:flex;gap:6px;flex-wrap:wrap}
+.btn{
+  background:rgba(255,255,255,.18);
+  border:1px solid rgba(255,255,255,.35);
+  color:#fff;border-radius:6px;
+  padding:5px 11px;font-size:11px;font-weight:500;
+  cursor:pointer;font-family:inherit;white-space:nowrap;
+  transition:background .15s,transform .1s;
+}
+.btn:hover{background:rgba(255,255,255,.3)}
+.btn:active{transform:scale(.97)}
+.btn.success{background:rgba(52,211,153,.3);border-color:rgba(52,211,153,.6)}
+
+/* ── Col headers ── */
+.col-heads{
+  display:grid;grid-template-columns:176px repeat(3,1fr);
+  background:var(--surface);
+  border-left:1px solid var(--border);
+  border-right:1px solid var(--border);
+  position:sticky;top:52px;z-index:19;
+}
+.ch{
+  padding:10px 8px;text-align:center;
+  font-size:12px;font-weight:600;line-height:1.4;
+  border-right:1px solid var(--border);
+  border-bottom:2px solid var(--border);
+}
+.ch:last-child{border-right:none}
+.ch.lh{background:#EEF2F8;color:var(--text-2);font-size:11px;font-weight:400}
+.ch.m1{background:var(--blue);color:#fff}
+.ch.m2{background:var(--green);color:#fff}
+.ch.m3{background:var(--amber);color:#fff}
+
+/* ── Body ── */
+.body{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-top:none;
+  border-radius:0 0 var(--radius) var(--radius);
+  overflow:hidden;
+  box-shadow:var(--shadow);
+}
+.row{display:grid;grid-template-columns:176px repeat(3,1fr)}
+.row>div{border-right:1px solid var(--border-light);border-bottom:1px solid var(--border-light)}
+.row>div:last-child{border-right:none}
+.row:last-child>div{border-bottom:none}
+
+/* ── Row labels ── */
+.rl{color:var(--text);display:flex;align-items:center;padding:7px 12px;font-size:12px;min-height:36px}
+.rl.sec{
+  background:#F1F5FB;font-weight:600;font-size:10px;
+  color:#4B6AAE;text-transform:uppercase;letter-spacing:.08em;
+  padding:5px 12px;border-left:3px solid var(--blue);
+}
+.rl.sec.green{background:#F0F8F4;color:#2E7D52;border-left-color:var(--green)}
+.rl.sec.amber{background:#FDF5EF;color:#9A5020;border-left-color:var(--amber)}
+.rl.sec.purple{background:#F5F1FB;color:#5B3FA0;border-left-color:var(--purple)}
+.rl.bold{font-weight:600;color:#111827}
+.rl.kpi-l{font-weight:700;color:#111827;background:#FFFBEB;border-left:3px solid var(--gold)}
+
+/* ── Cells ── */
+.cell{
+  text-align:center;display:flex;align-items:center;justify-content:center;
+  font-size:12px;color:var(--text);padding:7px 6px;min-height:36px;
+}
+.cell.sec{background:#F1F5FB}
+.cell.sec.green{background:#F0F8F4}
+.cell.sec.amber{background:#FDF5EF}
+.cell.sec.purple{background:#F5F1FB}
+.cell.kpi{font-size:13px;font-weight:700}
+.cell.kpi.c1{background:#EFF6FF;color:#1D4ED8}
+.cell.kpi.c2{background:#ECFDF5;color:#065F46}
+.cell.kpi.c3{background:#FEF3C7;color:#92400E}
+.cell.inp{padding:4px 5px}
+.cell.bold-val{font-weight:600;color:#111827;background:#F8FAFC}
+.cell.auto-val{color:#15803D;font-weight:500;background:#F0FDF4}
+.cell.calc-val{color:var(--text)}
+
+/* ── Inputs ── */
+input[type=number]{
+  width:100%;border:1px solid #BFDBFE;border-radius:6px;
+  padding:5px 4px;text-align:center;font-size:12px;
+  background:#EFF6FF;color:#1D4ED8;font-weight:600;
+  outline:none;font-family:inherit;
+  transition:border-color .15s,box-shadow .15s;
+}
+input[type=number]:focus{border-color:#3B82F6;box-shadow:0 0 0 3px rgba(59,130,246,.15);background:#fff}
+input[type=number].red{background:#FFF1F2;border-color:#FECDD3;color:#BE123C}
+input[type=number].red:focus{border-color:#F43F5E;box-shadow:0 0 0 3px rgba(244,63,94,.12)}
+input[type=number].auto-filled{background:#F0FDF4;border-color:#86EFAC;color:#15803D}
+input.comma-inp{
+  width:100%;border:1px solid #BFDBFE;border-radius:6px;
+  padding:5px 4px;text-align:center;font-size:12px;
+  background:#EFF6FF;color:#1D4ED8;font-weight:600;
+  outline:none;font-family:inherit;
+  transition:border-color .15s;
+}
+input.comma-inp:focus{border-color:#3B82F6;box-shadow:0 0 0 3px rgba(59,130,246,.15);background:#fff}
+input.comma-inp.auto-filled{background:#F0FDF4;border-color:#86EFAC;color:#15803D}
+
+/* ── Toast messages ── */
+#pmsg{min-height:0;transition:all .2s}
+.pmsg{font-size:11px;border-radius:8px;padding:8px 14px;margin:6px 0;line-height:1.7}
+.pmsg.ok{background:#F0FDF4;border:1px solid #BBF7D0;color:#166534}
+.pmsg.err{background:#FFF1F2;border:1px solid #FECDD3;color:#BE123C}
+
+/* ── Legend ── */
+.legend{
+  margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;
+  font-size:11px;color:var(--text-2);align-items:center;
+}
+.pill{padding:2px 8px;border-radius:10px;font-size:11px;font-weight:500;display:inline-block}
+.pill.blue{background:#EFF6FF;color:#1D4ED8}
+.pill.red{background:#FFF1F2;color:#BE123C}
+.pill.gray{background:#F1F5F9;color:var(--text-2)}
+.pill.green{background:#F0FDF4;color:#15803D}
+.leg-item{display:flex;align-items:center;gap:5px}
+
+/* ── Feishu embed tip ── */
+.embed-tip{
+  margin-top:18px;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:14px 16px;
+  font-size:12px;color:var(--text-2);line-height:1.8;
+}
+.embed-tip h4{font-size:12px;font-weight:600;color:var(--text);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.embed-tip code{
+  display:block;background:#F8FAFC;border:1px solid var(--border);
+  border-radius:6px;padding:9px 12px;
+  font-family:'Menlo','Consolas',monospace;font-size:11px;color:#1D4ED8;
+  white-space:pre-wrap;word-break:break-all;
+  cursor:pointer;margin:8px 0 4px;transition:background .15s;
+}
+.embed-tip code:hover{background:#EFF6FF}
+.copy-hint{font-size:10px;color:var(--text-3)}
+.embed-tip ul{padding-left:16px;font-size:11px;color:var(--text-2)}
+.embed-tip ul li{margin-bottom:3px}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-title">
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="2" y="2" width="6" height="6" rx="1.5" fill="white" opacity=".9"/><rect x="10" y="2" width="6" height="6" rx="1.5" fill="white" opacity=".7"/><rect x="2" y="10" width="6" height="6" rx="1.5" fill="white" opacity=".7"/><rect x="10" y="10" width="6" height="6" rx="1.5" fill="white" opacity=".5"/></svg>
+    达播利润预测模型
+  </div>
+  <div class="topbar-actions">
+    <label class="btn" id="btnTag" for="fupTag">🏷 上传吊牌价</label>
+    <input type="file" id="fupTag" accept=".xlsx,.xls" style="display:none">
+    <label class="btn" for="fup">⬆ 上传订单（最多3个）</label>
+    <input type="file" id="fup" accept=".xlsx,.xls" multiple style="display:none">
+    <button class="btn" id="btnExport">⬇ 导出 Excel</button>
+  </div>
+</div>
+
+<div class="col-heads">
+  <div class="ch lh">利润模型</div>
+  <div class="ch m1" id="ch0">测算 1</div>
+  <div class="ch m2" id="ch1">测算 2</div>
+  <div class="ch m3" id="ch2">测算 3</div>
+</div>
+
+<div id="pmsg"></div>
+<div class="body" id="body"></div>
+
+<div class="legend">
+  <span class="leg-item"><span class="pill blue">蓝色</span>可编辑输入</span>
+  <span class="leg-item"><span class="pill red">红色</span>关键假设</span>
+  <span class="leg-item"><span class="pill green">绿色</span>订单自动填入（可覆盖）</span>
+  <span class="leg-item"><span class="pill gray">灰色</span>固定参数（成本15% · 包材10元/单 · 平台佣金5%）</span>
+</div>
+
+<div class="embed-tip">
+  <h4>
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="#1a6fc4" stroke-width="1.5"/><path d="M7 6v4M7 4.5v.5" stroke="#1a6fc4" stroke-width="1.5" stroke-linecap="round"/></svg>
+    嵌入飞书使用方法
+  </h4>
+  <ul>
+    <li>将此文件上传至公司服务器、阿里云 OSS 或腾讯云 COS，获取访问 URL</li>
+    <li>在飞书文档中插入「网页」组件，粘贴 URL 即可嵌入</li>
+    <li>也可用以下 iframe 代码嵌入任意网页（点击代码块复制）：</li>
+  </ul>
+  <code id="iframeCode">&lt;iframe src="https://你的服务器地址/达播利润预测模型_飞书版.html" width="100%" height="920" frameborder="0" style="border-radius:10px;border:1px solid #E2E8F0"&gt;&lt;/iframe&gt;</code>
+  <div class="copy-hint" id="copyHint">点击上方代码块可复制</div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════
+   STATE
+══════════════════════════════════════════════════════ */
+let tagMap = {}, tagLoaded = false;
+
+// _a索引: gmv(0) kol_rate(1) pre_pct(2) post_pct(3) freight_ins(4) unit_price(5) discount(6)
+const M = [
+  { gmv:8726811, kol_rate:0.25, pre_pct:0.623, post_pct:0.287, freight_ins:0,
+    unit_price:405, discount:0.223,
+    oa_order:3539771, settle_count:1955, ship_count:7691, refund_count:17905,
+    _a:[true,false,true,true,true,true,true], label:'测算 1' },
+  { gmv:2135241, kol_rate:0.20, pre_pct:0.44,  post_pct:0.49,  freight_ins:4000,
+    unit_price:605, discount:0.38,
+    oa_order:0, settle_count:0, ship_count:0, refund_count:0,
+    _a:[false,false,false,false,false,false,false], label:'测算 2' },
+  { gmv:2980000, kol_rate:0.15, pre_pct:0.23,  post_pct:0.55,  freight_ins:0,
+    unit_price:400, discount:0.35,
+    oa_order:0, settle_count:0, ship_count:0, refund_count:0,
+    _a:[false,false,false,false,false,false,false], label:'测算 3' },
+];
+const CR=0.15, LU=10, PR=0.05;
+
+/* ══════════════════════════════════════════════════════
+   HELPERS
+══════════════════════════════════════════════════════ */
+const tn  = s => parseFloat(String(s).replace(/,/g,'')) || 0;
+const fc  = n => Math.round(n).toLocaleString('zh-CN');
+const fp  = n => (n*100).toFixed(1) + '%';
+
+/* ══════════════════════════════════════════════════════
+   CALC
+══════════════════════════════════════════════════════ */
+function calc(m) {
+  const pre = m.gmv * m.pre_pct, post = m.gmv * m.post_pct;
+  const sr = 1 - m.pre_pct - m.post_pct, settle = m.gmv * sr;
+
+  // 结算订单量：有真实数据用真实，否则用件单价反推
+  const sc = m.settle_count > 0 ? m.settle_count : (m.unit_price > 0 ? Math.round(settle / m.unit_price) : 0);
+
+  // 退货退款订单量
+  const ref = m.refund_count > 0 ? m.refund_count : 0;
+
+  // 结算订单金额（原价）：有吊牌数据用吊牌，否则用折扣率反推
+  const oa = m.oa_order > 0 ? m.oa_order : (m.discount > 0 ? settle / m.discount : 0);
+
+  // 发货订单量：有真实数据用真实，否则公式反推 (1-发货前退款%) × GMV ÷ 结算件单价
+  const ship = m.ship_count > 0
+    ? m.ship_count
+    : (m.unit_price > 0 ? Math.round((1 - m.pre_pct) * m.gmv / m.unit_price) : 0);
+
+  const gc = oa * CR, lc = ship * LU;
+  const kf = settle * m.kol_rate, pf = settle * PR;
+  const sub = gc + lc + (m.freight_ins || 0) + kf + pf;
+  const profit = settle - sub;
+
+  return { pre, post, sr, settle, sc, ref, oa, ship,
+    gc, lc, kf, pf, sub, profit,
+    pr:   settle ? profit / settle : 0,
+    roi:  sub > 0 ? profit / sub : 0,
+    pp:   sc > 0  ? profit / sc  : 0 };
+}
+
+/* ══════════════════════════════════════════════════════
+   ROW DEFINITIONS
+   ai = index into M[i]._a array
+══════════════════════════════════════════════════════ */
+const IR = [
+  { label:'支付GMV（元）',      key:'gmv',         fmt:'comma', ai:0 },
+  { label:'达人佣金率',          key:'kol_rate',    fmt:'pct',   step:0.01, red:true, ai:1 },
+  { label:'发货前退款%',         key:'pre_pct',     fmt:'pct',   step:0.01, ai:2 },
+  { label:'发货后退款%',         key:'post_pct',    fmt:'pct',   step:0.01, ai:3 },
+  { label:'运费险（元）',        key:'freight_ins', fmt:'comma', ai:4 },
+  { label:'结算件单价（元）',    key:'unit_price',  fmt:'float', ai:5 },
+  { label:'商品折扣率',          key:'discount',    fmt:'pct',   step:0.001, red:true, ai:6 },
+];
+
+const rows = [
+  { type:'sec', label:'基础数据', sec:'blue' },
+  ...IR.map(r => ({ ...r, input:true })),
+  { type:'sec', label:'退款 & 结算', sec:'green' },
+  { label:'结算率',                  id:'sr',     fn:r => fp(r.sr),                                        sec:'green' },
+  { label:'发货前退款',              id:'pre',    fn:r => '¥' + fc(r.pre),                                 sec:'green' },
+  { label:'发货后退款',              id:'post',   fn:r => '¥' + fc(r.post),                                sec:'green' },
+  { label:'结算金额',                id:'settle', fn:r => '¥' + fc(r.settle),  bold:true,                  sec:'green' },
+  { label:'结算订单量（单）',        id:'sc',     fn:r => fc(r.sc),                                        sec:'green' },
+  { label:'退货退款订单量（单）',    id:'ref',    fn:r => fc(r.ref),                                       sec:'green' },
+  { type:'sec', label:'成本核算', sec:'amber' },
+  { label:'结算订单金额（原价）',    id:'oa',     fn:r => '¥' + fc(r.oa),   autoMark:true,                 sec:'amber' },
+  { label:'商品折扣率',              id:'disc',   fn:r => fp(r.oa > 0 ? r.settle / r.oa : 0), autoMark:true, sec:'amber' },
+  { label:'商品成本（15%）',         id:'gc',     fn:r => '¥' + fc(r.gc),                                  sec:'amber' },
+  { label:'物流+包材成本（10元/单）',id:'lc',     fn:r => '¥' + fc(r.lc),                                  sec:'amber' },
+  { label:'达人佣金额',              id:'kf',     fn:r => '¥' + fc(r.kf),                                  sec:'amber' },
+  { label:'平台佣金额（5%）',        id:'pf',     fn:r => '¥' + fc(r.pf),                                  sec:'amber' },
+  { label:'支出小计',                id:'sub',    fn:r => '¥' + fc(r.sub),  bold:true,                     sec:'amber' },
+  { type:'sec', label:'利润 & 效率', sec:'purple' },
+  { label:'利润额',                  id:'profit', fn:r => '¥' + fc(r.profit), bold:true,                   sec:'purple' },
+  { label:'利润率',                  id:'pr',     fn:r => fp(r.pr),   kpi:true },
+  { label:'ROI（利润/支出）',        id:'roi',    fn:r => r.roi.toFixed(2) + 'x', kpi:true },
+  { label:'每单利润（元）',          id:'pp',     fn:r => '¥' + r.pp.toFixed(1), kpi:true },
+];
+
+/* ══════════════════════════════════════════════════════
+   RENDER + REFRESH
+══════════════════════════════════════════════════════ */
+function isA(mi, ai) { return M[mi]._a && M[mi]._a[ai]; }
+
+function refresh() {
+  for (let i = 0; i < 3; i++) {
+    IR.forEach(r => {
+      const el = document.getElementById(`i_${r.key}_${i}`);
+      if (!el) return;
+      if (r.fmt === 'pct')   M[i][r.key] = (parseFloat(el.value) || 0) / 100;
+      else if (r.fmt === 'comma') M[i][r.key] = tn(el.value);
+      else                        M[i][r.key] = parseFloat(el.value) || 0;
+    });
+    const c = calc(M[i]);
+    rows.filter(r => r.id).forEach(r => {
+      const el = document.getElementById(`c_${r.id}_${i}`);
+      if (!el) return;
+      el.textContent = r.fn(c);
+      if (r.autoMark) el.className = 'cell ' + (M[i].oa_order > 0 ? 'auto-val' : 'calc-val');
+    });
+  }
+}
+
+function restyle(mi) {
+  IR.forEach((r, ai) => {
+    const el = document.getElementById(`i_${r.key}_${mi}`);
+    if (!el) return;
+    const a = isA(mi, ai);
+    if (r.fmt === 'comma') el.className = a ? 'comma-inp auto-filled' : 'comma-inp';
+    else el.className = (r.red ? 'red' : '') + (a ? ' auto-filled' : '');
+  });
+}
+
+function fillModel(mi, data) {
+  Object.assign(M[mi], data);
+  M[mi]._a = [true, false, true, true, true, true, true];
+  IR.forEach(r => {
+    const el = document.getElementById(`i_${r.key}_${mi}`);
+    if (!el) return;
+    const v = M[mi][r.key];
+    if (r.fmt === 'pct')        el.value = +(v * 100).toFixed(1);
+    else if (r.fmt === 'comma') el.value = fc(v);
+    else                         el.value = v;
+  });
+  document.getElementById('ch' + mi).textContent = M[mi].label;
+  restyle(mi);
+  refresh();
+}
+
+/* ── Build DOM ── */
+const bodyEl = document.getElementById('body');
+rows.forEach(r => {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const lbl = document.createElement('div');
+  const sc = r.sec && r.sec !== 'blue' ? ' ' + r.sec : '';
+  lbl.className = 'rl' + (r.type==='sec' ? ' sec'+sc : r.kpi ? ' kpi-l' : r.bold ? ' bold' : '');
+  lbl.textContent = r.label || '';
+  row.appendChild(lbl);
+
+  for (let i = 0; i < 3; i++) {
+    const cell = document.createElement('div');
+    if (r.type === 'sec') {
+      cell.className = 'cell sec' + (r.sec && r.sec !== 'blue' ? ' ' + r.sec : '');
+    } else if (r.input) {
+      cell.className = 'cell inp';
+      if (r.fmt === 'comma') {
+        const inp = document.createElement('input');
+        inp.className = isA(i, r.ai) ? 'comma-inp auto-filled' : 'comma-inp';
+        inp.id = `i_${r.key}_${i}`;
+        inp.value = fc(M[i][r.key]);
+        inp.addEventListener('focus', function() { this.value = String(tn(this.value)); });
+        inp.addEventListener('blur',  function() { M[i][r.key] = tn(this.value); this.value = fc(M[i][r.key]); refresh(); });
+        inp.addEventListener('input', () => { M[i]._a[r.ai] = false; restyle(i); refresh(); });
+        cell.appendChild(inp);
+      } else {
+        const inp = document.createElement('input');
+        inp.type = 'number'; inp.min = 0; inp.step = r.step ?? 1;
+        inp.id = `i_${r.key}_${i}`;
+        inp.value = r.fmt === 'pct' ? +(M[i][r.key] * 100).toFixed(1) : M[i][r.key];
+        inp.className = (r.red ? 'red' : '') + (isA(i, r.ai) ? ' auto-filled' : '');
+        inp.addEventListener('input', () => { M[i]._a[r.ai] = false; restyle(i); refresh(); });
+        cell.appendChild(inp);
+      }
+    } else {
+      cell.className = 'cell' + (r.kpi ? ' kpi c'+(i+1) : r.bold ? ' bold-val' : ' calc-val');
+      cell.id = `c_${r.id}_${i}`;
+    }
+    row.appendChild(cell);
+  }
+  bodyEl.appendChild(row);
+});
+refresh();
+
+/* ══════════════════════════════════════════════════════
+   UPLOAD: 吊牌价
+══════════════════════════════════════════════════════ */
+document.getElementById('fupTag').addEventListener('change', function(e) {
+  const f = e.target.files[0]; if (!f) { this.value = ''; return; }
+  const rd = new FileReader();
+  rd.onload = ev => {
+    try {
+      const wb  = XLSX.read(ev.target.result, { type:'array' });
+      const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'' });
+      if (!('款色号' in raw[0]) || !('吊牌价' in raw[0])) throw new Error('需要「款色号」和「吊牌价」列');
+      tagMap = {};
+      raw.forEach(r => { const c = String(r['款色号']).trim(), p = +r['吊牌价']; if (c && p > 0) tagMap[c] = p; });
+      tagLoaded = true;
+      document.getElementById('btnTag').classList.add('success');
+      document.getElementById('btnTag').textContent = '🏷 吊牌价 ✓';
+      showMsg(`✅ 吊牌价已加载：${Object.keys(tagMap).length.toLocaleString()} 条款色号`, 'ok');
+      setTimeout(() => document.getElementById('pmsg').innerHTML = '', 5000);
+    } catch(err) { showMsg('❌ ' + err.message, 'err'); }
+  };
+  rd.readAsArrayBuffer(f); this.value = '';
+});
+
+/* ══════════════════════════════════════════════════════
+   UPLOAD: 订单（支持同时3个）
+══════════════════════════════════════════════════════ */
+function getTagPrice(sku) {
+  return tagLoaded ? (tagMap[String(sku).trim().slice(0, 9)] || null) : null;
+}
+
+function parseOne(file, mi) {
+  return new Promise((resolve, reject) => {
+    const rd = new FileReader();
+    rd.onload = e => {
+      try {
+        const wb  = XLSX.read(e.target.result, { type:'array' });
+        const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'' });
+        if (!raw.length) throw new Error(`${file.name}：文件为空`);
+        const need = ['主订单编号','商家编码','商品单价','售后状态','商品数量','发货时间'];
+        const miss = need.filter(k => !(k in raw[0]));
+        if (miss.length) throw new Error(`${file.name}：缺少字段 ${miss.join('、')}`);
+
+        // GMV = 商品单价求和
+        const gmv = raw.reduce((s, r) => s + (+r['商品单价'] || 0), 0);
+        const hs = r => { const t = r['发货时间']; return t && String(t).trim() !== '' && String(t).trim() !== '-'; };
+
+        // 发货前退款 = 发货时间为空的商品单价之和
+        const pre  = raw.filter(r => !hs(r)).reduce((s, r) => s + (+r['商品单价'] || 0), 0);
+        // 发货后退款 = 发货时间不为空 且 退款成功
+        const post = raw.filter(r => hs(r) && r['售后状态'] === '退款成功').reduce((s, r) => s + (+r['商品单价'] || 0), 0);
+        const settle = gmv - pre - post;
+
+        // 结算订单量 = 售后状态'-'的主订单去重数
+        const settled_rows = raw.filter(r => String(r['售后状态']).trim() === '-');
+        const settle_count = new Set(settled_rows.map(r => String(r['主订单编号']).trim())).size;
+
+        // 发货订单量 = 记录发货时间的主订单编号去重数
+        const ship_count = new Set(raw.filter(r => hs(r)).map(r => String(r['主订单编号']).trim())).size;
+
+        // 退货退款订单量 = 售后状态=退款成功的主订单去重数
+        const refund_count = new Set(raw.filter(r => r['售后状态'] === '退款成功').map(r => String(r['主订单编号']).trim())).size;
+
+        // 结算订单金额（原价）= 吊牌价 × 数量，售后状态'-'
+        let tagHit = 0, tagMiss = 0;
+        const oa_order = settled_rows.reduce((s, r) => {
+          const tp = getTagPrice(r['商家编码']);
+          if (tp) { tagHit++; return s + tp * (+r['商品数量'] || 1); }
+          else    { tagMiss++; return s; }
+        }, 0);
+
+        const unit_price = settle_count > 0 ? settle / settle_count : 0;
+        // 商品折扣率 = 结算金额 / 结算订单金额原价
+        const discount   = oa_order > 0 ? settle / oa_order : 0;
+
+        const label = file.name.replace(/\.[^.]+$/, '').slice(0, 12);
+        resolve({
+          mi,
+          data: { gmv, pre_pct:pre/gmv, post_pct:post/gmv, unit_price, discount, oa_order, settle_count, ship_count, refund_count, label },
+          summary: `<b>${label}</b>：GMV ¥${fc(gmv)} · 结算 ¥${fc(settle)} · 件单价 ¥${Math.round(unit_price)} · 折扣 ${fp(discount)} · 吊牌匹配 ${tagHit}/${tagHit+tagMiss}`
+        });
+      } catch(err) { reject(err); }
+    };
+    rd.readAsArrayBuffer(file);
+  });
+}
+
+document.getElementById('fup').addEventListener('change', async function(e) {
+  const files = Array.from(e.target.files).slice(0, 3);
+  if (!files.length) { this.value = ''; return; }
+  if (!tagLoaded) { showMsg('❌ 请先上传吊牌价文件，再上传订单', 'err'); this.value = ''; return; }
+  const summaries = [], errors = [];
+  for (let i = 0; i < files.length; i++) {
+    try { const res = await parseOne(files[i], i); fillModel(res.mi, res.data); summaries.push(res.summary); }
+    catch(err) { errors.push(err.message); }
+  }
+  let html = '';
+  if (summaries.length) html += `<div class="pmsg ok">✅ 已解析 ${files.length} 个订单文件<br>${summaries.join('<br>')}</div>`;
+  if (errors.length)    html += `<div class="pmsg err">❌ ${errors.join('<br>')}</div>`;
+  document.getElementById('pmsg').innerHTML = html;
+  setTimeout(() => document.getElementById('pmsg').innerHTML = '', 15000);
+  this.value = '';
+});
+
+/* ══════════════════════════════════════════════════════
+   EXPORT
+══════════════════════════════════════════════════════ */
+document.getElementById('btnExport').addEventListener('click', () => {
+  const wb   = XLSX.utils.book_new();
+  const data = [['利润模型', M[0].label, M[1].label, M[2].label]];
+  rows.forEach(r => {
+    if (r.type === 'sec') { data.push([r.label, '', '', '']); return; }
+    const row = [r.label];
+    for (let i = 0; i < 3; i++) {
+      if (r.input) { const el = document.getElementById(`i_${r.key}_${i}`); row.push(el ? el.value : ''); }
+      else if (r.id) { const el = document.getElementById(`c_${r.id}_${i}`); row.push(el ? el.textContent : ''); }
+      else row.push('');
+    }
+    data.push(row);
+  });
+  const ws = XLSX.utils.aoa_to_sheet(data);
+  ws['!cols'] = [{ wch:24 }, { wch:18 }, { wch:18 }, { wch:18 }];
+  XLSX.utils.book_append_sheet(wb, ws, '利润预测');
+  XLSX.writeFile(wb, `达播利润预测_${new Date().toLocaleDateString('zh-CN').replace(/\//g,'')}.xlsx`);
+});
+
+/* ══════════════════════════════════════════════════════
+   COPY IFRAME CODE
+══════════════════════════════════════════════════════ */
+document.getElementById('iframeCode').addEventListener('click', function() {
+  navigator.clipboard.writeText(this.textContent).then(() => {
+    document.getElementById('copyHint').textContent = '✅ 已复制到剪贴板';
+    setTimeout(() => document.getElementById('copyHint').textContent = '点击上方代码块可复制', 2000);
+  }).catch(() => {
+    const sel = window.getSelection(), range = document.createRange();
+    range.selectNodeContents(this); sel.removeAllRanges(); sel.addRange(range);
+    document.getElementById('copyHint').textContent = '已选中，请按 Ctrl+C / Cmd+C 复制';
+  });
+});
+
+function showMsg(html, type) {
+  document.getElementById('pmsg').innerHTML = `<div class="pmsg ${type}">${html}</div>`;
+}
+</script>
+</body>
+</html>
